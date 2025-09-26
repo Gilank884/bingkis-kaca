@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thank You - Bingkis Kaca</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Arial', sans-serif;
+      background: white;
+      overflow-x: hidden;
+      text-align: center;
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+    }
+
+    .logo {
+      cursor: pointer;
+      margin-top: 180px;
+    }
+
+    .logo img {
+      height: 160px;
+    }
+
+    .tagline {
+      font-size: 12px;
+      color: #a07436;
+      font-weight: bold;
+      margin-top: 5px;
+    }
+
+    .slogan {
+      font-size: 13px;
+      color: #7a5028;
+      margin-bottom: 40px;
+    }
+
+    h1 {
+      font-size: 30px;
+      font-weight: bold;
+      color: #5a3c1c;
+      margin: 40px 0 20px;
+      z-index: 2;
+    }
+
+    .character {
+      margin-top: auto;
+      margin-bottom: 0;
+    }
+
+    .character img {
+      width: 100%;
+      max-width: 850px; /* Lebih besar dari sebelumnya */
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .bg-floating {
+      position: absolute;
+      z-index: -1;
+      opacity: 0.7;
+      animation: float 6s ease-in-out infinite;
+      filter: blur(20px);
+    }
+
+    .bg-left {
+      left: -100px;
+      top: 80px;
+      width: 300px; /* Lebih besar */
+      animation-delay: 0s;
+    }
+
+    .bg-right {
+      right: -100px;
+      bottom: 80px;
+      width: 300px; /* Lebih besar */
+      animation-delay: 2s;
+    }
+
+    @keyframes float {
+      0%, 100% {
+        transform: translateY(0) rotate(0deg);
+      }
+      50% {
+        transform: translateY(-90px) rotate(4deg);
+      }
+    }
+
+    @media (max-width: 600px) {
+      h1 {
+        font-size: 22px;
+      }
+
+      .slogan {
+        font-size: 12px;
+      }
+
+      .tagline {
+        font-size: 11px;
+      }
+
+      .character img {
+        max-width: 90vw;
+      }
+
+      .bg-left, .bg-right {
+        width: 180px;
+        filter: blur(12px);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Logo + Tagline -->
+  <div class="logo" onclick="location.href='index.html'">
+    <img src="assets/logo.png" alt="bingkiskaca logo" />
+  </div>
+
+  <!-- Headline -->
+  <h1>THANK YOU AND SEE YOU!</h1>
+
+  <!-- Karakter Nempel ke Bawah -->
+  <div class="character">
+    <img src="assets/orang.png" alt="karakter utama" />
+  </div>
+
+  <!-- Ornamen Bergerak Lebih Besar -->
+  <img src="assets/ornamen1.png" class="bg-floating bg-left" alt="ornamen kiri" />
+  <img src="assets/ornamen2.png" class="bg-floating bg-right" alt="ornamen kanan" />
+
+</body>
+</html>

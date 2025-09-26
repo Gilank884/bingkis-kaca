@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/save-frame",
+      "destination": "/api/save-frame"
+    },
+    {
+      "source": "/frames",
+      "destination": "/api/frames"
+    }
+  ]
+}

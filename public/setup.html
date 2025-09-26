@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://*.supabase.co https://ph.supabase.green;">
+
+  <title>Setup Frame</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: #f4f4f4;
+    }
+
+    #toolbar {
+      background: #2c3e50;
+      color: white;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    #toolbar button,
+    #toolbar select,
+    #toolbar input[type="text"] {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+
+    #toolbar button {
+      background-color: #3498db;
+      color: white;
+      cursor: pointer;
+    }
+
+    #toolbar button:hover {
+      background-color: #2980b9;
+    }
+
+    #toolbar input[type="text"] {
+      min-width: 150px;
+    }
+
+    canvas {
+      display: block;
+      background: #eaeaea;
+      margin: 0 auto;
+      border: 1px solid #ccc;
+      max-width: 100%;
+    }
+
+    #fileInput {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <button id="buatFrame">Upload Frame PNG</button>
+    <button id="undoBox">Undo Kotak Terakhir</button>
+    <button id="exportFrame">Export (JPG + JSON + PNG)</button>
+
+    <label for="frameName">Nama Frame:</label>
+    <input type="text" id="frameName" placeholder="contoh: frame_idulfitri" />
+
+    <label for="maxBox">Jumlah Kotak:</label>
+    <select id="maxBox">
+      <option value="2">2 Kotak</option>
+      <option value="3">3 Kotak</option>
+      <option value="4">4 Kotak</option>
+    </select>
+
+    <input type="file" id="fileInput" accept="image/png">
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const supabaseClient = supabase.createClient(
+      "https://mjfsqektpvyxovtxtojc.supabase.co",
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qZnNxZWt0cHZ5eG92dHh0b2pjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQzMjc3NzgsImV4cCI6MjA2OTkwMzc3OH0.JZaseyfNTPSPZF6H0cZVofUit60ee5-drf_DfhJs8BU"
+    );
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const fileInput = document.getElementById("fileInput");
+    const frameImage = new Image();
+    const maxBoxSelect = document.getElementById("maxBox");
+
+    let isDrawing = false;
+    let startX, startY;
+    let boxes = [];
+    let currentBox = null;
+    let colorMap = {};
+    let uploadedImageDataURL = null;
+    let uploadedPNGBlob = null;
+    let imageLoaded = false;
+
+    const MIN_RATIO = 0.5;
+    const MAX_RATIO = 2.0;
+
+    function getRandomColor() {
+      const colors = ["#F44336", "#E91E63", "#9C27B0", "#3F51B5", "#03A9F4", "#009688", "#4CAF50", "#FF9800", "#795548", "#607D8B"];
+      return colors[Math.floor(Math.random() * colors.length)];
+    }
+
+    function getColorForNumber(num) {
+      if (!colorMap[num]) {
+        colorMap[num] = getRandomColor();
+      }
+      return colorMap[num];
+    }
+
+    function drawAll() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawBoxes();
+
+      if (imageLoaded && frameImage.complete) {
+        ctx.drawImage(frameImage, 0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    function drawBoxes() {
+      boxes.forEach((box, index) => {
+        const maxBoxes = parseInt(maxBoxSelect.value);
+        const boxNumber = (index % maxBoxes) + 1;
+        const color = getColorForNumber(boxNumber);
+
+        ctx.fillStyle = color;
+        ctx.fillRect(box.x, box.y, box.width, box.height);
+
+        ctx.fillStyle = "white";
+        ctx.font = "20px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(boxNumber, box.x + box.width / 2, box.y + box.height / 2);
+      });
+    }
+
+    canvas.addEventListener("mousedown", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      startX = e.clientX - rect.left;
+      startY = e.clientY - rect.top;
+      isDrawing = true;
+
+      const maxBoxes = parseInt(maxBoxSelect.value);
+      const nextBoxIndex = boxes.length;
+      const boxNumber = (nextBoxIndex % maxBoxes) + 1;
+      const color = getColorForNumber(boxNumber);
+
+      currentBox = {
+        x: startX,
+        y: startY,
+        width: 0,
+        height: 0,
+        color: color,
+        number: boxNumber,
+      };
+      boxes.push(currentBox);
+    });
+
+    canvas.addEventListener("mousemove", (e) => {
+      if (!isDrawing) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      currentBox.width = mouseX - startX;
+      currentBox.height = mouseY - startY;
+
+      drawAll();
+    });
+
+    canvas.addEventListener("mouseup", () => {
+      isDrawing = false;
+
+      if (currentBox) {
+        const box = currentBox;
+        const absWidth = Math.abs(box.width);
+        const absHeight = Math.abs(box.height);
+        let ratio = absWidth / absHeight;
+
+        if (ratio < MIN_RATIO) {
+          const newHeight = absWidth / MIN_RATIO;
+          box.height = box.height < 0 ? -newHeight : newHeight;
+        } else if (ratio > MAX_RATIO) {
+          const newWidth = absHeight * MAX_RATIO;
+          box.width = box.width < 0 ? -newWidth : newWidth;
+        }
+      }
+
+      drawAll();
+      currentBox = null;
+    });
+
+    document.getElementById("buatFrame").addEventListener("click", () => {
+      fileInput.click();
+    });
+
+    document.getElementById("undoBox").addEventListener("click", () => {
+      boxes.pop(); // hapus kotak terakhir
+      drawAll();   // gambar ulang
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        uploadedImageDataURL = event.target.result;
+        uploadedPNGBlob = file;
+
+        frameImage.onload = () => {
+          imageLoaded = true;
+          canvas.width = frameImage.width;
+          canvas.height = frameImage.height;
+          boxes = [];
+          colorMap = {};
+          drawAll();
+        };
+
+        frameImage.src = uploadedImageDataURL;
+      };
+
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById("exportFrame").addEventListener("click", async () => {
+      if (!uploadedImageDataURL || !uploadedPNGBlob) {
+        alert("Silakan upload gambar PNG dulu.");
+        return;
+      }
+
+      const inputName = document.getElementById("frameName").value.trim();
+      const filename = inputName !== "" ? inputName : "frame_" + Date.now();
+
+      const jsonContent = JSON.stringify(boxes, null, 2);
+      const jsonBlob = new Blob([jsonContent], { type: "application/json" });
+
+      canvas.toBlob(async (jpgBlob) => {
+        try {
+          await supabaseClient.storage.from("ggwp").upload(`${filename}/frame.png`, uploadedPNGBlob, {
+            cacheControl: "3600",
+            upsert: true,
+          });
+
+          await supabaseClient.storage.from("ggwp").upload(`${filename}/thumb.jpg`, jpgBlob, {
+            cacheControl: "3600",
+            upsert: true,
+          });
+
+          await supabaseClient.storage.from("ggwp").upload(`${filename}/coords.json`, jsonBlob, {
+            cacheControl: "3600",
+            upsert: true,
+          });
+
+          alert("✅ Frame berhasil diupload ke Supabase!");
+        } catch (err) {
+          console.error(err);
+          alert("❌ Gagal upload ke Supabase.");
+        }
+      }, "image/jpeg");
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://*.supabase.co https://ph.supabase.green;">
+  <title>Pilih Filter</title>
+  <style>
+    body {
+      background: url('assets/bf.png') no-repeat center center fixed;
+      background-size: cover;
+      margin: 0;
+      font-family: Arial, sans-serif;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #left, #right {
+      flex: 1;
+      padding: 10px;
+    }
+
+    .preview {
+      margin-top: 60px;
+      margin-left: 130px;
+      width: 50%;
+      max-height: 90vh;
+      background: white;
+      box-shadow: 0 0 10px rgba(0,0,0,0.2);
+    }
+
+    .filter-options {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+      justify-items: center;
+      align-items: center;
+      width: 90%;
+      height: 70%;
+      padding: 20px;
+      background-color: #f5f5f5;
+      border: 2px solid #ddd;
+      border-radius: 15px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+      overflow-y: auto;
+    }
+
+    .filter-sample {
+      width: 60%;
+      height: 60%;
+      object-fit: cover;
+      cursor: pointer;
+      border: 2px solid transparent;
+    }
+
+    .filter-sample:hover {
+      border: 2px solid #007bff;
+      background-color: #e6f0ff;
+      box-shadow: 0 0 20px 5px rgba(0, 123, 255, 0.5);
+    }
+
+    .action-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-top: 30px;
+      flex-wrap: wrap;
+    }
+
+    .action-buttons button {
+      padding: 15px 30px;
+      font-size: 18px;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+    }
+
+    .action-buttons .print {
+      background-color: #4CAF50;
+      color: white;
+    }
+
+    .action-buttons .qr {
+      background-color: #007bff;
+      color: white;
+    }
+
+    h2 {
+      text-align: center;
+      color: #984b07;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div id="left">
+    <canvas id="previewCanvas" class="preview"></canvas>
+    <div class="action-buttons">
+      <button id="printButton" class="print">Print</button>
+      <button id="qrButton" class="qr">Scan QR</button>
+    </div>
+  </div>
+  <div id="right">
+    <h2>Pick Your Filter</h2>
+    <div class="filter-options" id="filterOptions"></div>
+  </div>
+
+<!-- Ganti hanya pada bagian JavaScript -->
+<script type="module">
+  import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+  const supabase = createClient(
+    'https://mjfsqektpvyxovtxtojc.supabase.co',
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qZnNxZWt0cHZ5eG92dHh0b2pjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQzMjc3NzgsImV4cCI6MjA2OTkwMzc3OH0.JZaseyfNTPSPZF6H0cZVofUit60ee5-drf_DfhJs8BU'
+  )
+
+  const canvas = document.getElementById("previewCanvas")
+  const ctx = canvas.getContext("2d")
+  const filterOptions = document.getElementById("filterOptions")
+  const printBtn = document.getElementById("printButton")
+  const qrBtn = document.getElementById("qrButton")
+
+  let frameImg = null
+  let coords = []
+  let photos = []
+  let currentFilter = "none"
+  let folderName = new URLSearchParams(location.search).get("folder") || ""
+
+  const FILTERS = {
+    none: "",
+    grayscale: "grayscale(100%)",
+    sepia: "sepia(100%)",
+    brightness: "brightness(150%)"
+  }
+
+  async function loadFrameData() {
+    const frameName = localStorage.getItem('lastFrame')
+    const jsonRes = await supabase.storage.from('ggwp').download(`${frameName}/coords.json`)
+    coords = await jsonRes.data.text().then(JSON.parse)
+
+    const frameRes = await supabase.storage.from('ggwp').download(`${frameName}/frame.png`)
+    frameImg = await createImageBitmap(frameRes.data)
+  }
+
+  async function loadPhotos() {
+    const { data: list } = await supabase.storage.from('photos').list(`${folderName}`)
+    const photoFiles = list.filter(file => file.name.startsWith("photo_")).sort()
+
+    const loadedPhotos = await Promise.all(photoFiles.map(async (file) => {
+      const { data } = await supabase.storage.from('photos').download(`${folderName}/${file.name}`)
+      return await createImageBitmap(data)
+    }))
+
+    photos = loadedPhotos
+    drawPreview("none")
+    setupFilterOptions()
+  }
+
+  function getUniqueNumbers() {
+    return [...new Set(coords.map(c => c.number))].sort((a, b) => a - b)
+  }
+
+  function drawPreview(filter = "none") {
+    if (!frameImg || photos.length === 0) return
+
+    canvas.width = frameImg.width
+    canvas.height = frameImg.height
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+    for (let coord of coords) {
+      const index = getUniqueNumbers().indexOf(coord.number)
+      if (index !== -1 && photos[index]) {
+        ctx.save()
+        ctx.filter = FILTERS[filter]
+        ctx.drawImage(
+          photos[index],
+          0, 0, photos[index].width, photos[index].height,
+          coord.x, coord.y, coord.width, coord.height
+        )
+        ctx.restore()
+      }
+    }
+
+    ctx.drawImage(frameImg, 0, 0)
+  }
+
+  function setupFilterOptions() {
+    if (photos.length === 0) return
+
+    for (let key in FILTERS) {
+      const sample = document.createElement('img')
+      sample.className = "filter-sample"
+      sample.title = key
+      sample.style.filter = FILTERS[key]
+
+      const blobCanvas = document.createElement('canvas')
+      blobCanvas.width = photos[0].width
+      blobCanvas.height = photos[0].height
+      const blobCtx = blobCanvas.getContext('2d')
+      blobCtx.drawImage(photos[0], 0, 0)
+      sample.src = blobCanvas.toDataURL()
+
+      sample.onclick = () => {
+        currentFilter = key
+        drawPreview(key)
+      }
+
+      filterOptions.appendChild(sample)
+    }
+  }
+
+  async function saveFinalComposedImage() {
+    const finalBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95))
+
+    await supabase.storage.from("photos").upload(`${folderName}/final.jpg`, finalBlob, {
+      contentType: "image/jpeg",
+      upsert: true
+    })
+
+    await supabase.storage.from("frame").upload(`${folderName}/final.jpg`, finalBlob, {
+      contentType: "image/jpeg",
+      upsert: true
+    })
+  }
+
+  async function saveSlideshowVideo() {
+    const canvasVideo = document.createElement("canvas")
+    const ctxVideo = canvasVideo.getContext("2d")
+
+    const width = photos[0].width
+    const height = photos[0].height
+    canvasVideo.width = width
+    canvasVideo.height = height
+
+    const stream = canvasVideo.captureStream(1)
+    const recorder = new MediaRecorder(stream, { mimeType: "video/webm" })
+
+    const chunks = []
+    recorder.ondataavailable = (e) => chunks.push(e.data)
+
+    recorder.start()
+
+    for (const photo of photos) {
+      ctxVideo.clearRect(0, 0, width, height)
+      ctxVideo.drawImage(photo, 0, 0, width, height)
+      await new Promise(r => setTimeout(r, 1000))
+    }
+
+    recorder.stop()
+    await new Promise(resolve => recorder.onstop = resolve)
+
+    const blob = new Blob(chunks, { type: "video/webm" })
+
+    await supabase.storage.from("photos").upload(`${folderName}/slideshow.mp4`, blob, {
+      contentType: "video/mp4",
+      upsert: true
+    })
+  }
+
+  printBtn.addEventListener("click", async () => {
+    await saveFinalComposedImage()
+    await saveSlideshowVideo()
+    window.print()
+  })
+
+  qrBtn.addEventListener("click", async () => {
+    await saveFinalComposedImage()
+    window.location.href = `qr.html?folder=${folderName}`
+  })
+
+  await loadFrameData()
+  await loadPhotos()
+</script>
+
+</body>
+</html>

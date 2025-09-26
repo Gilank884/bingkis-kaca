@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://*.supabase.co https://ph.supabase.green;">
+
+  <title>Galeri Foto</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #f2f2f2;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    h1 {
+      margin-bottom: 10px;
+    }
+    .gallery {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+    img {
+      width: 200px;
+      height: auto;
+      border-radius: 10px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+    }
+    button {
+      padding: 10px 20px;
+      background: #0077cc;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button:hover {
+      background: #005fa3;
+    }
+  </style>
+</head>
+<body>
+  <h1>Galeri Foto</h1>
+  <button id="downloadAllBtn">Download Semua</button>
+  <div class="gallery" id="gallery"></div>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+    const SUPABASE_URL = 'https://mjfsqektpvyxovtxtojc.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qZnNxZWt0cHZ5eG92dHh0b2pjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQzMjc3NzgsImV4cCI6MjA2OTkwMzc3OH0.JZaseyfNTPSPZF6H0cZVofUit60ee5-drf_DfhJs8BU';
+    const BUCKET = 'bingkis';
+    const client = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const folderName = urlParams.get('folder');
+
+    const gallery = document.getElementById('gallery');
+    const downloadBtn = document.getElementById('downloadAllBtn');
+    let imageList = [];
+
+    if (!folderName) {
+      gallery.innerHTML = '<p>Folder tidak ditemukan di URL.</p>';
+      downloadBtn.style.display = 'none';
+    } else {
+      const folderPath = `${folderName}`;
+
+      async function loadImages() {
+        const { data: files, error } = await client.storage.from(BUCKET).list(folderPath, { limit: 100 });
+
+        if (error) {
+          console.error('Gagal mengambil file:', error);
+          gallery.innerHTML = '<p>Gagal mengambil gambar.</p>';
+          downloadBtn.style.display = 'none';
+          return;
+        }
+
+        for (const file of files) {
+          if (file.name.match(/\.(jpg|jpeg|png)$/i)) {
+            const filePath = `${folderPath}/${file.name}`;
+            const { data: urlData } = await client.storage.from(BUCKET).getPublicUrl(filePath);
+            
+            // Tampilkan gambar
+            const img = document.createElement('img');
+            img.src = urlData.publicUrl;
+            gallery.appendChild(img);
+
+            // Simpan untuk proses download
+            imageList.push({ name: file.name, url: urlData.publicUrl });
+          }
+        }
+
+        if (imageList.length === 0) {
+          downloadBtn.style.display = 'none';
+        }
+      }
+
+      async function downloadAllImages() {
+        for (const image of imageList) {
+          try {
+            const response = await fetch(image.url);
+            const blob = await response.blob();
+            const objectUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = objectUrl;
+            a.download = image.name;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(objectUrl);
+            await new Promise(r => setTimeout(r, 300)); // beri jeda biar tidak ke-block
+          } catch (error) {
+            console.error('Gagal mendownload', image.name, error);
+          }
+        }
+      }
+
+      downloadBtn.addEventListener('click', downloadAllImages);
+      loadImages();
+    }
+  </script>
+</body>
+</html>

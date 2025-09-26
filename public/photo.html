@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Photo Session</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: white;
+      background-size: cover;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+    .card {
+      position: relative;
+      width: 90%;
+      max-width: 800px;
+      aspect-ratio: 3/4;
+      border-radius: 20px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+      overflow: hidden;
+      background: rgba(0, 0, 0, 0);
+      cursor: pointer;
+      margin-top: 30px;
+      margin-bottom: 30px;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    #countdown, #smileText, #flash, #tapText {
+      position: absolute;
+      z-index: 99;
+    }
+    #countdown {
+      top: 20px; left: 20px;
+      width: 60px; height: 60px;
+      font-size: 24px; font-weight: bold; color: white;
+      background-color: red; border-radius: 50%;
+      display: none; align-items: center; justify-content: center;
+      box-shadow: 0 0 10px rgba(0,0,0,0.5);
+    }
+    #smileText {
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 36px; color: white; font-weight: bold;
+      display: none; text-shadow: 1px 1px 4px rgba(0,0,0,0.7);
+    }
+    #flash {
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: white; opacity: 0; z-index: 200;
+      pointer-events: none;
+    }
+    #tapText {
+      bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      font-size: 24px; color: white;
+      text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.7);
+      animation: blink 1.2s infinite;
+      z-index: 98;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    @keyframes flashAnim {
+      0% { opacity: 0; }
+      10% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card" id="card">
+    <video id="video" autoplay playsinline></video>
+    <div id="countdown">5</div>
+    <div id="smileText">Keep Smile 😊</div>
+    <div id="flash"></div>
+    <div id="tapText">Tap Untuk Memulai</div>
+  </div>
+
+  <canvas id="hiddenCanvas" style="display:none;"></canvas>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+    const supabase = createClient(
+      'https://mjfsqektpvyxovtxtojc.supabase.co',
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1qZnNxZWt0cHZ5eG92dHh0b2pjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQzMjc3NzgsImV4cCI6MjA2OTkwMzc3OH0.JZaseyfNTPSPZF6H0cZVofUit60ee5-drf_DfhJs8BU'
+    )
+
+    const video = document.getElementById('video')
+    const countdownEl = document.getElementById('countdown')
+    const smileText = document.getElementById('smileText')
+    const flash = document.getElementById('flash')
+    const card = document.getElementById('card')
+    const tapText = document.getElementById('tapText')
+
+    const urlParams = new URLSearchParams(window.location.search)
+    const frameName = urlParams.get('frame')
+
+    let coords = []
+    let totalSessions = 0
+    let currentIndex = 0
+    let folderName = ''
+
+    async function fetchFrameData() {
+      const { data: jsonRes, error } = await supabase.storage.from('ggwp').download(`${frameName}/coords.json`)
+      if (error) {
+        alert("Gagal mengambil koordinat frame.")
+        throw error
+      }
+      coords = await jsonRes.text().then(JSON.parse)
+      totalSessions = [...new Set(coords.map(c => c.number))].length
+    }
+
+    async function initCamera() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cameras = devices.filter(d => d.kind === 'videoinput');
+
+        if (cameras.length === 0) {
+          alert('Tidak ada kamera terdeteksi. Pastikan webcam atau DSLR virtual webcam aktif.');
+          return;
+        }
+
+        // Pilih kamera pertama (bisa diganti index kalau mau pilih DSLR tertentu)
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: { exact: cameras[0].deviceId } },
+          audio: false
+        });
+
+        video.srcObject = stream;
+      } catch (err) {
+        alert(`Gagal mengakses kamera: ${err.name}`);
+        console.error('Kamera error:', err);
+      }
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms))
+    }
+
+    async function countdown(seconds) {
+      countdownEl.style.display = 'flex'
+      for (let i = seconds; i > 0; i--) {
+        countdownEl.textContent = i
+        await sleep(1000)
+      }
+      countdownEl.style.display = 'none'
+      smileText.style.display = 'block'
+      await sleep(1500)
+      smileText.style.display = 'none'
+      flash.style.animation = 'flashAnim 0.5s ease-in-out'
+      flash.style.opacity = '1'
+      await sleep(500)
+      flash.style.opacity = '0'
+      flash.style.animation = ''
+    }
+
+    function capturePhoto() {
+      const canvas = document.createElement('canvas')
+      canvas.width = video.videoWidth
+      canvas.height = video.videoHeight
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(video, 0, 0)
+      return canvas
+    }
+
+    async function getNextFolderName() {
+      const { data, error } = await supabase.storage.from('photos').list('', { limit: 1000 });
+      if (!error) {
+        const folders = data.map(item => item.name);
+        const folderNumbers = folders
+          .filter(name => /^galeri-\d+$/.test(name)) 
+          .map(name => parseInt(name.split('-')[1]))
+          .filter(num => !isNaN(num));
+        
+        const nextNum = folderNumbers.length ? Math.max(...folderNumbers) + 1 : 1;
+        return `galeri-${nextNum}`;
+      }
+      return `galeri-1`;
+    }
+
+    async function uploadToSupabase(path, file) {
+      await supabase.storage.from('photos').upload(path, file, {
+        cacheControl: '3600',
+        upsert: true
+      });
+    }
+
+    async function startSession() {
+      tapText.style.display = 'none'
+      localStorage.setItem('lastFrame', frameName)
+
+      try {
+        await fetchFrameData()
+
+        folderName = await getNextFolderName();
+        localStorage.setItem('currentFolder', folderName);
+
+        currentIndex = parseInt(localStorage.getItem('currentPhotoIndex') || '0') + 1
+
+        await countdown(5)
+        const canvas = capturePhoto()
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg'))
+
+        await uploadToSupabase(`${folderName}/photo_${currentIndex}.jpg`, blob)
+
+        window.location.href = `retake.html?folder=${folderName}&index=${currentIndex}&total=${totalSessions}`
+      } catch (err) {
+        console.error('Sesi gagal dimulai:', err)
+        alert('Gagal memulai sesi foto. Silakan coba lagi.')
+        tapText.style.display = 'block'
+      }
+    }
+
+    card.onclick = startSession
+    initCamera()
+  </script>
+</body>
+</html>
